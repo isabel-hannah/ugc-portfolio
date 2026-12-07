@@ -1,3 +1,26 @@
+// The approved identity and hero are the default production experience.
+const heroBrandPreview = true;
+document.body.classList.add('hero-brand-preview');
+
+const clientLogoSection = document.querySelector('.selected-clients');
+if (heroBrandPreview && clientLogoSection) {
+  const clientMotionReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  if (clientMotionReduced.matches) {
+    clientLogoSection.classList.add('is-in-view');
+  } else {
+    const clientLogoObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-in-view');
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: 0.18 });
+
+    clientLogoObserver.observe(clientLogoSection);
+  }
+}
+
 // Keep only the silent homepage hero moving; all other videos retain their own behavior.
 const heroVideo = document.getElementById('hero-video');
 
@@ -95,32 +118,78 @@ if (heroVideo) {
 }
 
 // Featured films play in place, preserving the browsing rhythm of the homepage.
-function playFeaturedVideo(targetId) {
+function playFeaturedVideo(targetId, trigger) {
   const video = document.getElementById(targetId);
   if (!video) return;
 
-  document.querySelectorAll('.project-media video, .more-grid video').forEach((otherVideo) => {
+  document.querySelectorAll('[data-play-target] video').forEach((otherVideo) => {
     if (otherVideo !== video) otherVideo.pause();
   });
 
   video.muted = false;
   video.volume = 1;
   video.controls = true;
+  trigger.classList.add('is-playing');
   video.play().catch(() => {
     // Native controls remain available if a browser blocks programmatic playback.
   });
 }
 
 document.querySelectorAll('[data-play-target]').forEach((trigger) => {
-  const play = () => playFeaturedVideo(trigger.dataset.playTarget);
-  trigger.addEventListener('click', play);
+  let playLabel = trigger.querySelector('.play-label');
+  if (!playLabel) {
+    playLabel = document.createElement('span');
+    playLabel.className = 'play-label';
+    playLabel.setAttribute('aria-hidden', 'true');
+    trigger.appendChild(playLabel);
+  }
+  playLabel.textContent = 'Play';
+
+  const video = document.getElementById(trigger.dataset.playTarget);
+  const play = () => playFeaturedVideo(trigger.dataset.playTarget, trigger);
+  trigger.addEventListener('click', (event) => {
+    if (trigger.classList.contains('is-playing') && event.target === video) return;
+    play();
+  });
   trigger.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       play();
     }
   });
+
+  if (video) {
+    video.addEventListener('play', () => trigger.classList.add('is-playing'));
+  }
 });
+
+const moreWorkTrack = document.querySelector('.more-grid');
+const moreWorkScrollButtons = document.querySelectorAll('[data-more-scroll]');
+
+if (moreWorkTrack && moreWorkScrollButtons.length) {
+  const updateMoreWorkControls = () => {
+    const maxScroll = moreWorkTrack.scrollWidth - moreWorkTrack.clientWidth;
+    moreWorkScrollButtons.forEach((button) => {
+      const direction = Number(button.dataset.moreScroll);
+      button.disabled = direction < 0
+        ? moreWorkTrack.scrollLeft <= 1
+        : moreWorkTrack.scrollLeft >= maxScroll - 1;
+    });
+  };
+
+  moreWorkScrollButtons.forEach((button) => {
+    button.addEventListener('click', () => {
+      const firstItem = moreWorkTrack.querySelector('figure');
+      const itemWidth = firstItem ? firstItem.getBoundingClientRect().width : 200;
+      const direction = Number(button.dataset.moreScroll);
+      moreWorkTrack.scrollBy({ left: direction * (itemWidth + 16) * 3, behavior: 'smooth' });
+    });
+  });
+
+  moreWorkTrack.addEventListener('scroll', updateMoreWorkControls, { passive: true });
+  window.addEventListener('resize', updateMoreWorkControls);
+  updateMoreWorkControls();
+}
 
 // Editorial lifestyle films are intentionally silent and only run while nearby.
 const lifestyleVideos = document.querySelectorAll('.lifestyle-video');
